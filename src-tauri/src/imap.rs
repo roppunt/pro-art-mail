@@ -320,7 +320,7 @@ impl Verbinding {
         Ok(())
     }
 
-    /// Verwijdert berichten definitief (alleen voor oude versies van een concept).
+    /// Verwijdert berichten definitief (oude conceptversies, de prullenbak, of op verzoek als de mailbox vol is).
     pub async fn wis(&mut self, map: &str, uids: &[u32]) -> Result<()> {
         if uids.is_empty() {
             return Ok(());
@@ -351,6 +351,12 @@ impl Verbinding {
             let _: Vec<_> = self.sessie.uid_expunge(&reeks).await?.try_collect().await?;
         }
         Ok(true)
+    }
+
+    /// UID's van alle berichten in een map (om de prullenbak te legen).
+    pub async fn alle_uids(&mut self, map: &str) -> Result<Vec<u32>> {
+        self.zorg_open(map).await?;
+        Ok(self.sessie.uid_search("ALL").await?.into_iter().collect())
     }
 
     /// UID's van berichten met een bepaalde Message-ID (om een oud concept terug te vinden).

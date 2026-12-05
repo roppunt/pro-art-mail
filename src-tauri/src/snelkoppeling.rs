@@ -46,8 +46,13 @@ fn probeer(appimage: &Path) -> anyhow::Result<()> {
             schrijf_als_anders(&icoon, regels.as_bytes())?;
             std::fs::set_permissions(&icoon, std::fs::Permissions::from_mode(0o755))?;
             // GNOME/Zorin start een bureaublad-icoon pas zonder vraag als het "vertrouwd" is.
+            // Zonder de bibliotheekpaden van de AppImage: anders laadt het gio van het systeem
+            // de meegeleverde glib en stopt het met "undefined symbol" (gezien op Ubuntu 26.04).
             let _ = std::process::Command::new("gio")
                 .args(["set", &icoon.to_string_lossy(), "metadata::trusted", "true"])
+                .env_remove("LD_LIBRARY_PATH")
+                .env_remove("LD_PRELOAD")
+                .env_remove("GIO_MODULE_DIR")
                 .status();
         }
         schrijf_als_anders(&vlag, b"")?;

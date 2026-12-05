@@ -96,6 +96,9 @@ export const markeer = (account: string, map: string, uids: number[], gelezen: b
 export const ster = (account: string, map: string, uids: number[], aan: boolean) => invoke<void>("ster", { account, map, uids, aan });
 export const metSter = (account: string) => invoke<Kop[]>("met_ster", { account });
 export const verwijder = (account: string, map: string, uids: number[]) => invoke<void>("verwijder", { account, map, uids });
+export const verwijderDefinitief = (account: string, map: string, uids: number[]) =>
+  invoke<void>("verwijder_definitief", { account, map, uids });
+export const leegPrullenbak = (account: string) => invoke<number>("leeg_prullenbak", { account });
 export const archiveer = (account: string, map: string, berichten: [number, number][]) => invoke<void>("archiveer", { account, map, berichten });
 export const verplaats = (account: string, map: string, uids: number[], doel: string) => invoke<void>("verplaats", { account, map, uids, doel });
 

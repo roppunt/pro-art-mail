@@ -266,7 +266,39 @@ async fn verwijder(app: AppHandle, t: State<'_, Toestand>, account: String, map:
     if prullenbak == map {
         return Err("Dit bericht staat al in de prullenbak".into());
     }
-    verplaats_naar(&app, &at, &account, &map, &uids, &prullenbak).await
+    verplaats_naar(&app, &at, &account, &map, &uids, &prullenbak).await.map_err(|e| {
+        // Verplaatsen is voor de server een kopie, en die past niet meer in een volle mailbox.
+        // De interface vraagt dan of het definitief weg mag.
+        if e.contains("OVERQUOTA") || e.to_lowercase().contains("quota exceeded") { MAILBOX_VOL.to_string() } else { e }
+    })
+}
+
+/// Afgesproken foutcode voor de interface: de mailbox is vol (server-limiet bereikt).
+const MAILBOX_VOL: &str = "MAILBOX_VOL";
+
+/// Definitief verwijderen (in de prullenbak, of als de mailbox vol is). Dat lukt ook bij een volle
+/// mailbox, want er wordt niets gekopieerd.
+#[tauri::command]
+async fn verwijder_definitief(app: AppHandle, t: State<'_, Toestand>, account: String, map: String, uids: Vec<u32>) -> Uitkomst<()> {
+    let at = haal(&app, &t, &account)?;
+    met_verbinding!(app, at, account, |v| v.wis(&map, &uids).await)?;
+    at.cache.werk_bij(&map, &uids, &[]).map_err(tekst)?;
+    gewijzigd(&app, &account, &map);
+    Ok(())
+}
+
+/// Alles uit de prullenbak definitief weg. Geeft het aantal verwijderde berichten.
+#[tauri::command]
+async fn leeg_prullenbak(app: AppHandle, t: State<'_, Toestand>, account: String) -> Uitkomst<usize> {
+    let at = haal(&app, &t, &account)?;
+    let prullenbak = met_verbinding!(app, at, account, |v| v.vaste_map("prullenbak").await)?
+        .ok_or("Deze mailbox heeft geen prullenbak")?
+        .0;
+    let uids = met_verbinding!(app, at, account, |v| v.alle_uids(&prullenbak).await)?;
+    met_verbinding!(app, at, account, |v| v.wis(&prullenbak, &uids).await)?;
+    at.cache.werk_bij(&prullenbak, &uids, &[]).map_err(tekst)?;
+    gewijzigd(&app, &account, &prullenbak);
+    Ok(uids.len())
 }
 
 /// Naar het jaararchief `Archives.<jaar van de mail>` (map wordt zo nodig aangemaakt).
@@ -458,6 +490,8 @@ pub fn run() {
             met_ster,
             verplaats,
             verwijder,
+            verwijder_definitief,
+            leeg_prullenbak,
             archiveer,
             bijlage_openen,
             bijlage_opslaan,

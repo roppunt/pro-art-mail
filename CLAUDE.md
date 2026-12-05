@@ -105,7 +105,7 @@ Een eigen email programma/app in eigen styl
   Windows: installMode `passive`. Linux: alleen de **AppImage** werkt zichzelf bij (niet de .deb).
 - ⚠️ **Ondertekensleutel voor updates:** `~/.tauri/pro-art-mail.key` + `.key.wachtwoord` (600) op ai-ubuntu, en als GitHub-secrets
   `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`. Publieke sleutel staat in `tauri.conf.json`. **Kwijt = bestaande installaties
-  krijgen geen updates meer** → Robert bewaart beide ook in zijn wachtwoordbeheerder.
+  krijgen geen updates meer** → beide staan sinds 2026-11-19 ook in de sleutelkluis (`~/backup/maak-sleutelkluis.sh`, gpg, wachtwoord in Google onder kluis.rnlab.nl; zie ~/CLAUDE.md).
 - Geen code-certificaat: Windows toont bij de eerste installatie "Windows heeft uw pc beschermd" → *Meer info* → *Toch uitvoeren*.
 - Pictogram: `ontwerp/pictogram.svg` (envelop + drie verfstrepen), omgezet met `npx tauri icon ontwerp/pictogram.svg`.
 - Lokaal een ondertekende release bouwen (test): sleutel in `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` zetten, dan
@@ -147,9 +147,17 @@ Een eigen email programma/app in eigen styl
   (niet `Deleted Messages`), alleen als de kopie compleet is en de UIDVALIDITY klopt, nooit berichten met een ster. Een pc die later
   begint telt zelf vanaf dan, dus nooit te vroeg. Definitief = ook weg in eM Client, webmail en telefoons. Strook in de prullenbak meldt het.
 
+- **0.2.6** (2026-12-05, nog niet uitgebracht): **volle mailbox** (melding Eline, lijstenmakerij@: sinds ~29-11 geen nieuwe mail, systeemlog lijst-pc
+  vol met `[OVERQUOTA] Quota exceeded`; mailbox ~540 MB, limiet bij WBV vermoedelijk ~500 MB; Robert/Eline laten WBV de limiet verhogen).
+  Verplaatsen naar de prullenbak is voor Dovecot een kopie en mislukt dan; `verwijder` geeft nu foutcode `MAILBOX_VOL`, de interface vraagt
+  "Definitief verwijderen?" (`ask` van plugin-dialog) en roept `verwijder_definitief` aan (STORE \Deleted + UID EXPUNGE, lukt ook als hij vol is).
+  In de prullenbak: knop "Definitief verwijderen" bij een bericht en "Prullenbak nu legen" in de strook (`leeg_prullenbak`, UID SEARCH ALL, ook mail met ster,
+  na bevestiging). Niet getest tegen een echte volle mailbox of met echte mail (alleen gebouwd + `npm run check`).
+  Nog open: bij een volle mailbox mislukt ook het bewaren van verzonden mail en concepten (APPEND).
+
 ## Volgende stappen (stand 2026-10-22)
 - ✅ **Automatische updates werken** op Windows én Zorin (bevestigd door Robert 2026-10-23).
-- Ondertekensleutel (`~/.tauri/pro-art-mail.key` + `.key.wachtwoord`) ook in Roberts wachtwoordbeheerder laten zetten (nog niet bevestigd).
+- ~~Ondertekensleutel in wachtwoordbeheerder~~ gedaan 2026-11-19: in de sleutelkluis (gemaild, op de telefoon van Robert).
 - ✅ **Uitgerold op alle vijf de winkel-pc's** (bevestigd door Robert 2026-10-23): kantoor-pc, 2 kassa's en laptop lijstenmakerij (.exe), Zorin-pc (AppImage 0.2.1).
 - Vóór eM Client weg kan: nagaan of eM Client **lokale mappen of contacten** heeft die niet op de server staan.
 - Ondertekeningen: Robert overlegt nog in de winkel.

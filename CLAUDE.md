@@ -147,7 +147,7 @@ Een eigen email programma/app in eigen styl
   (niet `Deleted Messages`), alleen als de kopie compleet is en de UIDVALIDITY klopt, nooit berichten met een ster. Een pc die later
   begint telt zelf vanaf dan, dus nooit te vroeg. Definitief = ook weg in eM Client, webmail en telefoons. Strook in de prullenbak meldt het.
 
-- **0.2.6** (2026-12-05, nog niet uitgebracht): **volle mailbox** (melding Eline, lijstenmakerij@: sinds ~29-11 geen nieuwe mail, systeemlog lijst-pc
+- **0.2.6** (2026-12-05, uitgebracht ~11:40, akkoord Robert): **volle mailbox** (melding Eline, lijstenmakerij@: sinds ~29-11 geen nieuwe mail, systeemlog lijst-pc
   vol met `[OVERQUOTA] Quota exceeded`; mailbox ~540 MB, limiet bij WBV vermoedelijk ~500 MB; Robert/Eline laten WBV de limiet verhogen).
   Verplaatsen naar de prullenbak is voor Dovecot een kopie en mislukt dan; `verwijder` geeft nu foutcode `MAILBOX_VOL`, de interface vraagt
   "Definitief verwijderen?" (`ask` van plugin-dialog) en roept `verwijder_definitief` aan (STORE \Deleted + UID EXPUNGE, lukt ook als hij vol is).

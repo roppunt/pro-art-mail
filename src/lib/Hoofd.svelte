@@ -1,7 +1,7 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { untrack } from "svelte";
-  import { save } from "@tauri-apps/plugin-dialog";
+  import { ask, save } from "@tauri-apps/plugin-dialog";
   import * as api from "./api";
   import type { Account, Bericht, Gebeurtenis, Kop, Map, Voortgang } from "./api";
   import Inhoud from "./Inhoud.svelte";
@@ -251,7 +251,52 @@
 
   const archiveren = (k: Kop) =>
     actie(() => api.archiveer(account, k.map, [[k.uid, k.datum]]), k, `Gearchiveerd in ${new Date(k.datum * 1000).getFullYear() || "Archief"}`);
-  const verwijderen = (k: Kop) => actie(() => api.verwijder(account, k.map, [k.uid]), k, "Naar de prullenbak verplaatst");
+  const definitiefVragen = (vraag: string) =>
+    ask(`${vraag}\n\nDe mail is daarna overal weg: ook in de webmail en op telefoons.`, {
+      title: "Definitief verwijderen",
+      kind: "warning",
+      okLabel: "Definitief verwijderen",
+      cancelLabel: "Annuleren",
+    });
+
+  async function verwijderen(k: Kop) {
+    if (soortVan(k.map) === "prullenbak") {
+      if (await definitiefVragen("Dit bericht definitief verwijderen?"))
+        await actie(() => api.verwijderDefinitief(account, k.map, [k.uid]), k, "Definitief verwijderd");
+      return;
+    }
+    bezigMetActie = true;
+    fout = "";
+    try {
+      await api.verwijder(account, k.map, [k.uid]);
+      bezigMetActie = false;
+      volgende(k);
+      toon("Naar de prullenbak verplaatst");
+    } catch (e) {
+      bezigMetActie = false;
+      if (String(e) !== "MAILBOX_VOL") {
+        fout = String(e);
+        return;
+      }
+      // Verplaatsen naar de prullenbak lukt niet bij een volle mailbox; definitief verwijderen wel.
+      if (await definitiefVragen("De mailbox is vol. Daarom kan dit bericht niet naar de prullenbak.\n\nWil je het definitief verwijderen?"))
+        await actie(() => api.verwijderDefinitief(account, k.map, [k.uid]), k, "Definitief verwijderd");
+    }
+  }
+
+  async function prullenbakLegen() {
+    if (!(await definitiefVragen("Alles in de prullenbak definitief verwijderen, ook mail met een ster?"))) return;
+    bezigMetActie = true;
+    const aantal = await poging(() => api.leegPrullenbak(account));
+    bezigMetActie = false;
+    if (aantal !== undefined) {
+      koppen = [];
+      open = null;
+      openKop = null;
+      gekozen = null;
+      toon(aantal === 1 ? "1 bericht definitief verwijderd" : `${aantal} berichten definitief verwijderd`);
+    }
+  }
 
   async function ongelezen(k: Kop) {
     if (await poging(async () => (await api.markeer(account, k.map, [k.uid], false), true))) {
@@ -431,7 +476,9 @@
   {#if !["archief", "prullenbak", "concepten"].includes(soortVan(k.map) ?? "") && !/^archive/i.test(k.map)}
     <button type="button" class="zacht-accent" disabled={bezigMetActie} onclick={() => archiveren(k)}><Pictogram naam="archief" /> Archiveren</button>
   {/if}
-  {#if soortVan(k.map) !== "prullenbak"}
+  {#if soortVan(k.map) === "prullenbak"}
+    <button type="button" disabled={bezigMetActie} onclick={() => verwijderen(k)} title="Definitief verwijderen"><Pictogram naam="prullenbak" /> Definitief verwijderen</button>
+  {:else}
     <button type="button" disabled={bezigMetActie} onclick={() => verwijderen(k)} aria-label="Verwijderen" title="Naar de prullenbak"><Pictogram naam="prullenbak" /></button>
   {/if}
 {/snippet}
@@ -532,7 +579,12 @@
         </div>
       {/if}
       {#if !resultaten && soortVan(huidigeMap) === "prullenbak"}
-        <p class="strook">Mail in de prullenbak verdwijnt na 60 dagen vanzelf. Mail met een ster blijft staan.</p>
+        <p class="strook prullenbakstrook">
+          <span>Mail in de prullenbak verdwijnt na 60 dagen vanzelf. Mail met een ster blijft staan.</span>
+          {#if koppen.length}
+            <button type="button" class="link" disabled={bezigMetActie} onclick={prullenbakLegen}>Prullenbak nu legen</button>
+          {/if}
+        </p>
       {/if}
       {#if verbindingsfout}
         <p class="strook waarschuwing" role="status">Geen verbinding met de mailserver. De app probeert het zo opnieuw.</p>
@@ -933,6 +985,13 @@
     font-size: 13px;
     background: var(--accent-zacht);
     color: var(--op-accent-zacht);
+  }
+  .prullenbakstrook {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    justify-content: space-between;
+    align-items: baseline;
   }
   .strook.waarschuwing {
     background: var(--fout-zacht);

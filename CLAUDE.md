@@ -178,6 +178,12 @@ Een eigen email programma/app in eigen styl
   (lokaal uit `~/.config/pro-art-mail/idee-sleutel`, 600; op GitHub als geheim); zonder sleutel geen knop. De rondgang (`~/rondgang/winkel/suggesties.py`, elk uur)
   haalt ze via `ssh rnlab` op → voorstel profiel winkel → bestand naar `verwerkt/`. In `db-backup.sh` (vps-data). Caddy-reservekopie `Caddyfile.bak.2026-12-11-idee`.
 
+## Open na 0.2.7 (2026-12-11)
+- In de winkel controleren of het lampje (knop "Idee") zichtbaar is na de update: bewijst dat de sleutel in de officiële GitHub-build zit.
+- De eerste dagen de spammap nalopen op valse positieven (spamfilter).
+- V158 in de rondgang is een testidee: Robert mag het afwijzen.
+- Nog open uit 0.2.6: APPEND (verzonden/concepten bewaren) bij een volle mailbox.
+
 ## Volgende stappen (stand 2026-10-22)
 - ✅ **Automatische updates werken** op Windows én Zorin (bevestigd door Robert 2026-10-23).
 - ~~Ondertekensleutel in wachtwoordbeheerder~~ gedaan 2026-11-19: in de sleutelkluis (gemaild, op de telefoon van Robert).

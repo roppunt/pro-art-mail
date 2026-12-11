@@ -155,6 +155,10 @@ Een eigen email programma/app in eigen styl
   na bevestiging). Niet getest tegen een echte volle mailbox of met echte mail (alleen gebouwd + `npm run check`).
   Nog open: bij een volle mailbox mislukt ook het bewaren van verzonden mail en concepten (APPEND).
 
+- **0.2.7** (2026-12-11, akkoord Robert): **"Terug naar Postvak IN"** (vraag Robert: per ongeluk weggegooide mail terugzetten). Knop in het leesvenster
+  in de prullenbak én de spammap (voor mail die ten onrechte als spam is gemarkeerd); gebruikt de bestaande `verplaats` naar de vaste inbox. Strook in de prullenbak
+  wijst erop. Alleen interface (`Hoofd.svelte`, pictogram `terug`). Getest door Robert op ai-ubuntu (2026-12-11).
+
 ## Volgende stappen (stand 2026-10-22)
 - ✅ **Automatische updates werken** op Windows én Zorin (bevestigd door Robert 2026-10-23).
 - ~~Ondertekensleutel in wachtwoordbeheerder~~ gedaan 2026-11-19: in de sleutelkluis (gemaild, op de telefoon van Robert).

@@ -284,6 +284,10 @@
     }
   }
 
+  /** Per ongeluk verwijderd of ten onrechte spam: terug naar Postvak IN. */
+  const naarInbox = (k: Kop) =>
+    actie(() => api.verplaats(account, k.map, [k.uid], ind.vast.find((m) => m.soort === "inbox")?.pad ?? "INBOX"), k, "Teruggezet in Postvak IN");
+
   async function prullenbakLegen() {
     if (!(await definitiefVragen("Alles in de prullenbak definitief verwijderen, ook mail met een ster?"))) return;
     bezigMetActie = true;
@@ -476,6 +480,9 @@
   {#if !["archief", "prullenbak", "concepten"].includes(soortVan(k.map) ?? "") && !/^archive/i.test(k.map)}
     <button type="button" class="zacht-accent" disabled={bezigMetActie} onclick={() => archiveren(k)}><Pictogram naam="archief" /> Archiveren</button>
   {/if}
+  {#if ["prullenbak", "spam"].includes(soortVan(k.map) ?? "")}
+    <button type="button" class:primair={thema === "b"} disabled={bezigMetActie} onclick={() => naarInbox(k)} title="Terugzetten in Postvak IN"><Pictogram naam="terug" /> Terug naar Postvak IN</button>
+  {/if}
   {#if soortVan(k.map) === "prullenbak"}
     <button type="button" disabled={bezigMetActie} onclick={() => verwijderen(k)} title="Definitief verwijderen"><Pictogram naam="prullenbak" /> Definitief verwijderen</button>
   {:else}
@@ -580,7 +587,7 @@
       {/if}
       {#if !resultaten && soortVan(huidigeMap) === "prullenbak"}
         <p class="strook prullenbakstrook">
-          <span>Mail in de prullenbak verdwijnt na 60 dagen vanzelf. Mail met een ster blijft staan.</span>
+          <span>Mail in de prullenbak verdwijnt na 60 dagen vanzelf. Mail met een ster blijft staan. Per ongeluk weggegooid? Open het bericht en kies "Terug naar Postvak IN".</span>
           {#if koppen.length}
             <button type="button" class="link" disabled={bezigMetActie} onclick={prullenbakLegen}>Prullenbak nu legen</button>
           {/if}

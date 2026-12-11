@@ -7,6 +7,7 @@
   import Inhoud from "./Inhoud.svelte";
   import { afdrukken } from "./afdrukken";
   import Instellingen from "./Instellingen.svelte";
+  import Suggestie from "./Suggestie.svelte";
   import Opstellen, { type Begin } from "./Opstellen.svelte";
   import Pictogram from "./Pictogram.svelte";
   import { grootte, groep, indeling, initiaal, korteDatum, langeDatum, naamVan, personen } from "./opmaak";
@@ -51,10 +52,16 @@
   let ladenBericht = $state(false);
   let fout = $state("");
   let instellingenOpen = $state(false);
+  let suggestieOpen = $state(false);
+  let suggestiesKunnen = $state(false);
+  api.suggestiesAan().then((j) => (suggestiesKunnen = j)).catch(() => {});
   let openKop = $state<Kop | null>(null);
   let opstellen = $state<Begin | null>(null);
   let melding = $state("");
   let bezigMetActie = $state(false);
+  // Meerdere berichten selecteren (vinkje, Ctrl-klik of Shift-klik): sleutels "map/uid".
+  let selectie = $state<string[]>([]);
+  let laatstAangevinkt = $state<string | null>(null);
 
   const ind = $derived(indeling(lijstMappen));
   const naamHuidig = $derived(huidigeMap === STER ? "Met ster" : (lijstMappen.find((m) => m.pad === huidigeMap)?.naam ?? "Postvak IN"));
@@ -284,9 +291,149 @@
     }
   }
 
+  // ── Meerdere berichten tegelijk ────────────────────────────────────────
+  const sleutel = (k: Kop) => `${k.map}\u0000${k.uid}`;
+  const geselecteerd = $derived(zichtbaar.filter((k) => selectie.includes(sleutel(k))));
+  const isArchief = (k: Kop) => soortVan(k.map) === "archief" || /^archive/i.test(k.map);
+  const selSoorten = $derived(new Set<string>(geselecteerd.map((k) => (isArchief(k) ? "archief" : (soortVan(k.map) ?? "gewoon")))));
+  const selAlle = (soort: string) => selSoorten.size === 1 && selSoorten.has(soort);
+  const selGeen = (...soorten: string[]) => soorten.every((s) => !selSoorten.has(s));
+
+  function vink(k: Kop) {
+    const s = sleutel(k);
+    selectie = selectie.includes(s) ? selectie.filter((x) => x !== s) : [...selectie, s];
+    laatstAangevinkt = s;
+  }
+
+  /** Shift-klik: alles tussen het laatst aangevinkte bericht en dit bericht erbij. */
+  function vinkReeks(k: Kop) {
+    const lijst = zichtbaar.map(sleutel);
+    const a = laatstAangevinkt ? lijst.indexOf(laatstAangevinkt) : -1;
+    const b = lijst.indexOf(sleutel(k));
+    if (a < 0) return vink(k);
+    const reeks = lijst.slice(Math.min(a, b), Math.max(a, b) + 1);
+    selectie = [...new Set([...selectie, ...reeks])];
+    laatstAangevinkt = sleutel(k);
+  }
+
+  function klikRegel(k: Kop, e: MouseEvent) {
+    if (e.shiftKey) vinkReeks(k);
+    else if (e.ctrlKey || e.metaKey) vink(k);
+    else kies(k);
+  }
+
+  const allesSelecteren = () => (selectie = zichtbaar.map(sleutel));
+  const selectieOpheffen = () => {
+    selectie = [];
+    laatstAangevinkt = null;
+  };
+
+  // Andere map of andere zoekresultaten: selectie weg.
+  $effect(() => {
+    void huidigeMap;
+    void resultaten;
+    selectieOpheffen();
+  });
+
+  type Bulk = "gelezen" | "ongelezen" | "ster" | "sterweg" | "archief" | "spam" | "inbox" | "prullenbak" | "definitief";
+
+  /** Voert één opdracht uit voor alle geselecteerde berichten, per map in één keer. */
+  async function bulk(soort: Bulk) {
+    const lijst = geselecteerd.slice();
+    if (!lijst.length) return;
+    const n = lijst.length;
+    if (soort === "definitief" && !(await definitiefVragen(n === 1 ? "Dit bericht definitief verwijderen?" : `Deze ${n} berichten definitief verwijderen?`))) return;
+    const perMap = new globalThis.Map<string, Kop[]>();
+    for (const k of lijst) perMap.set(k.map, [...(perMap.get(k.map) ?? []), k]);
+    bezigMetActie = true;
+    fout = "";
+    const weg: Kop[] = [];
+    let mislukt = "";
+    for (const [map, ks] of perMap) {
+      const uids = ks.map((k) => k.uid);
+      try {
+        switch (soort) {
+          case "gelezen":
+          case "ongelezen":
+            await api.markeer(account, map, uids, soort === "gelezen");
+            ks.forEach((k) => zetGelezen(k, soort === "gelezen"));
+            break;
+          case "ster":
+          case "sterweg":
+            await api.ster(account, map, uids, soort === "ster");
+            ks.forEach((k) => (k.gemarkeerd = soort === "ster"));
+            break;
+          case "archief":
+            await api.archiveer(account, map, ks.map((k) => [k.uid, k.datum] as [number, number]));
+            weg.push(...ks);
+            break;
+          case "spam":
+            await api.alsSpam(account, map, uids);
+            weg.push(...ks);
+            break;
+          case "inbox":
+            await api.naarInbox(account, map, uids);
+            weg.push(...ks);
+            break;
+          case "prullenbak":
+            await api.verwijder(account, map, uids);
+            weg.push(...ks);
+            break;
+          case "definitief":
+            await api.verwijderDefinitief(account, map, uids);
+            weg.push(...ks);
+            break;
+        }
+      } catch (e) {
+        mislukt = String(e) === "MAILBOX_VOL" ? "De mailbox is vol: naar de prullenbak lukt niet. Kies in de prullenbak \"Definitief verwijderen\"." : String(e);
+      }
+    }
+    bezigMetActie = false;
+    if (weg.length) {
+      const isWeg = (k: Kop) => weg.some((w) => w.uid === k.uid && w.map === k.map);
+      koppen = koppen.filter((k) => !isWeg(k));
+      if (resultaten) resultaten = resultaten.filter((k) => !isWeg(k));
+      if (openKop && isWeg(openKop)) {
+        open = null;
+        openKop = null;
+        gekozen = null;
+      }
+    }
+    if (soort === "ster" || soort === "sterweg" || weg.length) telSterren();
+    selectieOpheffen();
+    if (mislukt) fout = mislukt;
+    else {
+      const woord = n === 1 ? "1 bericht" : `${n} berichten`;
+      const klaarTekst: Record<Bulk, string> = {
+        gelezen: `${woord} als gelezen gemarkeerd`,
+        ongelezen: `${woord} als ongelezen gemarkeerd`,
+        ster: `${woord} met ster`,
+        sterweg: `Ster weggehaald bij ${woord}`,
+        archief: `${woord} gearchiveerd`,
+        spam: `${woord} naar Spam`,
+        inbox: `${woord} teruggezet in Postvak IN`,
+        prullenbak: `${woord} naar de prullenbak`,
+        definitief: `${woord} definitief verwijderd`,
+      };
+      toon(klaarTekst[soort]);
+    }
+  }
+
   /** Per ongeluk verwijderd of ten onrechte spam: terug naar Postvak IN. */
-  const naarInbox = (k: Kop) =>
-    actie(() => api.verplaats(account, k.map, [k.uid], ind.vast.find((m) => m.soort === "inbox")?.pad ?? "INBOX"), k, "Teruggezet in Postvak IN");
+  const naarInbox = (k: Kop) => actie(() => api.naarInbox(account, k.map, [k.uid]), k, "Teruggezet in Postvak IN");
+  const alsSpam = (k: Kop) => actie(() => api.alsSpam(account, k.map, [k.uid]), k, "Naar Spam verplaatst. Volgende mail van deze afzender gaat er vanzelf heen");
+
+  /** Uitleg bij een bericht dat het spamfilter in Spam zette. */
+  function spamUitleg(k: Kop): string {
+    const extensie = k.van_adres.split(".").pop()?.toLowerCase() ?? "";
+    switch (k.spamreden) {
+      case "handmatig": return "Iemand heeft dit bericht of deze afzender met de knop Spam gemarkeerd.";
+      case "domein": return "Iemand heeft eerder mail van hetzelfde domein als spam gemarkeerd.";
+      case "extensie": return `Onbekende afzender met een ongebruikelijk adres (.${extensie}).`;
+      case "nietaanons": return "Onbekende afzender, en de mail is niet aan een eigen adres gericht.";
+      default: return "";
+    }
+  }
 
   async function prullenbakLegen() {
     if (!(await definitiefVragen("Alles in de prullenbak definitief verwijderen, ook mail met een ster?"))) return;
@@ -477,6 +624,9 @@
   </button>
   {#if thema !== "b"}<button type="button" onclick={() => ongelezen(k)} title="Markeer als ongelezen">Ongelezen</button>{/if}
   <button type="button" onclick={() => afdrukken(b)} aria-label="Afdrukken" title="Afdrukken"><Pictogram naam="printer" />{#if thema === "b"} Afdrukken{/if}</button>
+  {#if !["spam", "prullenbak", "concepten", "verzonden"].includes(soortVan(k.map) ?? "")}
+    <button type="button" disabled={bezigMetActie} onclick={() => alsSpam(k)} title="Naar Spam. Volgende mail van deze afzender gaat er vanzelf heen.">Spam</button>
+  {/if}
   {#if !["archief", "prullenbak", "concepten"].includes(soortVan(k.map) ?? "") && !/^archive/i.test(k.map)}
     <button type="button" class="zacht-accent" disabled={bezigMetActie} onclick={() => archiveren(k)}><Pictogram naam="archief" /> Archiveren</button>
   {/if}
@@ -528,6 +678,11 @@
       {#if thema === "a"}{@render zoekveld()}{/if}
       <div class="ruimte"></div>
       {#if thema === "b"}{@render zoekveld()}{/if}
+      {#if suggestiesKunnen}
+        <button type="button" class="pictoknop" aria-label="Idee voor deze app" title="Idee of wens voor deze app doorgeven" onclick={() => (suggestieOpen = true)}>
+          <Pictogram naam="lamp" maat={thema === "b" ? 22 : 18} />
+        </button>
+      {/if}
       <button type="button" class="pictoknop" aria-label="Instellingen" title="Instellingen" onclick={() => (instellingenOpen = true)}>
         <Pictogram naam="instellingen" maat={thema === "b" ? 22 : 18} />
       </button>
@@ -559,6 +714,11 @@
         {/if}
         <div class="ruimte"></div>
         {#if thema === "c"}
+          {#if suggestiesKunnen}
+            <button type="button" class="map" onclick={() => (suggestieOpen = true)}>
+              <Pictogram naam="lamp" /> <span class="mapnaam">Idee voor de app</span>
+            </button>
+          {/if}
           <button type="button" class="map" onclick={() => (instellingenOpen = true)}>
             <Pictogram naam="instellingen" /> <span class="mapnaam">Instellingen</span>
           </button>
@@ -601,12 +761,47 @@
           {naamHuidig} wordt klaargezet: {bezigMetKlaarzetten.gedaan.toLocaleString("nl-NL")} van {bezigMetKlaarzetten.totaal.toLocaleString("nl-NL")}
         </p>
       {/if}
+      {#if geselecteerd.length}
+        <div class="selectiebalk" role="toolbar" aria-label="Opdrachten voor de geselecteerde berichten">
+          <span class="aantal">{geselecteerd.length} geselecteerd</span>
+          <button type="button" disabled={bezigMetActie} onclick={() => bulk("gelezen")}>Gelezen</button>
+          <button type="button" disabled={bezigMetActie} onclick={() => bulk("ongelezen")}>Ongelezen</button>
+          <button type="button" disabled={bezigMetActie} onclick={() => bulk(geselecteerd.every((k) => k.gemarkeerd) ? "sterweg" : "ster")}>
+            <Pictogram naam="ster" maat={14} /> {geselecteerd.every((k) => k.gemarkeerd) ? "Ster weghalen" : "Ster"}
+          </button>
+          {#if selGeen("archief", "prullenbak", "concepten")}
+            <button type="button" disabled={bezigMetActie} onclick={() => bulk("archief")}><Pictogram naam="archief" maat={14} /> Archiveren</button>
+          {/if}
+          {#if selGeen("spam", "prullenbak", "concepten", "verzonden")}
+            <button type="button" disabled={bezigMetActie} onclick={() => bulk("spam")}>Spam</button>
+          {/if}
+          {#if geselecteerd.every((k) => ["spam", "prullenbak"].includes(soortVan(k.map) ?? ""))}
+            <button type="button" disabled={bezigMetActie} onclick={() => bulk("inbox")}><Pictogram naam="terug" maat={14} /> Terug naar Postvak IN</button>
+          {/if}
+          {#if selAlle("prullenbak")}
+            <button type="button" disabled={bezigMetActie} onclick={() => bulk("definitief")}><Pictogram naam="prullenbak" maat={14} /> Definitief verwijderen</button>
+          {:else if selGeen("prullenbak")}
+            <button type="button" disabled={bezigMetActie} onclick={() => bulk("prullenbak")}><Pictogram naam="prullenbak" maat={14} /> Naar prullenbak</button>
+          {/if}
+          <span class="ruimte"></span>
+          {#if geselecteerd.length < zichtbaar.length}<button type="button" class="link" onclick={allesSelecteren}>Alles selecteren</button>{/if}
+          <button type="button" class="link" onclick={selectieOpheffen}>Selectie opheffen</button>
+        </div>
+      {/if}
       <div class="rollen" bind:this={rollen} onscroll={gescrold}>
         {#each groepen as g (g.titel)}
           <div class="groep">{g.titel}</div>
           {#each g.koppen as k (k.uid)}
-            <div class="regelhouder">
-            <button type="button" class="regel" class:nieuw={!k.gelezen} class:gekozen={k.uid === gekozen && k.map === openKop?.map} onclick={() => kies(k)}>
+            <div class="regelhouder" class:aangevinkt={selectie.includes(sleutel(k))}>
+            <input
+              type="checkbox"
+              class="kiesvak"
+              checked={selectie.includes(sleutel(k))}
+              onclick={(e) => { e.stopPropagation(); if (e.shiftKey) { e.preventDefault(); vinkReeks(k); } else vink(k); }}
+              aria-label="Selecteren: {k.onderwerp || '(geen onderwerp)'}"
+              title="Selecteren (Shift-klik: een reeks)"
+            />
+            <button type="button" class="regel" class:nieuw={!k.gelezen} class:gekozen={k.uid === gekozen && k.map === openKop?.map} onclick={(e) => klikRegel(k, e)}>
               {#if thema === "b"}
                 <span class="bol" style="background: {bolkleur(naamVan(k))}" aria-hidden="true">{initiaal(naamVan(k))}</span>
               {/if}
@@ -665,6 +860,9 @@
                 <div class="zacht">{langeDatum(open.datum)}</div>
               </div>
             </div>
+            {#if openKop && soortVan(openKop.map) === "spam" && spamUitleg(openKop)}
+              <p class="strook spamstrook">Pro-Art Mail zette dit in Spam. {spamUitleg(openKop)} Klopt dat niet? Kies "Terug naar Postvak IN".</p>
+            {/if}
             {#if open.bijlagen.length}
               <ul class="bijlagen">
                 {#each open.bijlagen as b, i (i)}
@@ -694,6 +892,9 @@
 
 {#if instellingenOpen}
   <Instellingen {thema} kies={kiesThema} {accounts} {accountsGewijzigd} sluit={() => (instellingenOpen = false)} />
+{/if}
+{#if suggestieOpen}
+  <Suggestie {account} sluit={() => (suggestieOpen = false)} klaar={() => toon("Bedankt! Je idee is verstuurd.")} />
 {/if}
 
 {#if opstellen}
@@ -903,6 +1104,51 @@
   .regelhouder {
     position: relative;
   }
+  .regelhouder .regel {
+    padding-left: 44px;
+  }
+  .kiesvak {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    z-index: 1;
+    width: 17px;
+    height: 17px;
+    margin: -8px 0 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .regelhouder.aangevinkt .regel {
+    background: var(--gekozen);
+  }
+  .selectiebalk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 18px;
+    border-bottom: 1px solid var(--rand-licht);
+    background: var(--gekozen);
+    font-size: 13px;
+  }
+  .selectiebalk .aantal {
+    font-weight: 600;
+    margin-right: 6px;
+  }
+  .selectiebalk button:not(.link) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+    background: var(--vlak, #fff);
+    color: var(--tekst);
+    font-size: 13px;
+  }
+  .selectiebalk .ruimte {
+    flex: 1;
+  }
   .sterknop {
     position: absolute;
     right: 10px;
@@ -999,6 +1245,9 @@
     gap: 4px 12px;
     justify-content: space-between;
     align-items: baseline;
+  }
+  .spamstrook {
+    margin: 0 0 1rem;
   }
   .strook.waarschuwing {
     background: var(--fout-zacht);

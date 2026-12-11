@@ -14,3 +14,4 @@ vite.config.ts.timestamp-*
 
 # Reservekopieen
 *.bak-*
+__pycache__/

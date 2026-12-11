@@ -67,6 +67,17 @@ impl Cache {
                  UPDATE koppen SET binnen = CAST(strftime('%s', 'now') AS INTEGER);",
             )?;
         }
+        // Kolommen voor het spamfilter (v0.2.7): `aan` = adressen uit Aan/Cc (kleine letters, met komma's;
+        // NULL = nog niet opgehaald), `niet_spam` = trefwoord $NotJunk, `spamreden` = ProArtSpam-<reden>.
+        let heeft_aan: bool = db.prepare("SELECT 1 FROM pragma_table_info('koppen') WHERE name = 'aan'")?.exists([])?;
+        if !heeft_aan {
+            db.execute_batch(
+                "ALTER TABLE koppen ADD COLUMN aan TEXT;
+                 ALTER TABLE koppen ADD COLUMN niet_spam INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE koppen ADD COLUMN spamreden TEXT NOT NULL DEFAULT '';
+                 CREATE INDEX IF NOT EXISTS koppen_op_afzender ON koppen (lower(van_adres));",
+            )?;
+        }
         Ok(Cache { db: Mutex::new(db) })
     }
 
@@ -133,6 +144,65 @@ impl Cache {
         Ok(uids)
     }
 
+    /// Eigen (verstuurde) mail zonder Aan/Cc in de kopie: die worden opnieuw opgehaald, want het
+    /// spamfilter wil weten naar wie de winkel zelf mailt. `domeinen` = eigen domeinen.
+    pub fn eigen_zonder_aan(&self, pad: &str, domeinen: &[String]) -> Result<Vec<u32>> {
+        if domeinen.is_empty() {
+            return Ok(vec![]);
+        }
+        let voorwaarden = vec!["lower(van_adres) LIKE ?"; domeinen.len()].join(" OR ");
+        let db = self.db.lock().unwrap();
+        let mut st = db.prepare(&format!("SELECT uid FROM koppen WHERE map = ? AND aan IS NULL AND ({voorwaarden})"))?;
+        let mut waarden = vec![pad.to_string()];
+        waarden.extend(domeinen.iter().map(|d| format!("%@{d}")));
+        let uids = st.query_map(rusqlite::params_from_iter(waarden), |r| r.get(0))?.collect::<Result<_, _>>()?;
+        Ok(uids)
+    }
+
+    /// Kent de winkel deze afzender? Ja als er ooit mail van dit adres beantwoord, met ster gemarkeerd,
+    /// teruggezet (`$NotJunk`) of in een andere map dan `uitgezonderd` (postvak IN, spam, prullenbakken)
+    /// gezet is, of als de winkel er zelf naartoe mailde (Aan/Cc van mail van een eigen domein).
+    pub fn is_bekend(&self, adres: &str, uitgezonderd: &[String], domeinen: &[String]) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        let plekken = vec!["?"; uitgezonderd.len().max(1)].join(", ");
+        let mut waarden = vec![adres.to_string()];
+        waarden.extend(uitgezonderd.iter().cloned());
+        if uitgezonderd.is_empty() {
+            waarden.push(String::new());
+        }
+        let ontvangen: bool = db
+            .prepare(&format!(
+                "SELECT 1 FROM koppen WHERE lower(van_adres) = ?
+                 AND (beantwoord = 1 OR gemarkeerd = 1 OR niet_spam = 1 OR map NOT IN ({plekken})) LIMIT 1"
+            ))?
+            .exists(rusqlite::params_from_iter(waarden))?;
+        if ontvangen || domeinen.is_empty() {
+            return Ok(ontvangen);
+        }
+        let voorwaarden = vec!["lower(van_adres) LIKE ?"; domeinen.len()].join(" OR ");
+        let mut waarden = vec![adres.to_string()];
+        waarden.extend(domeinen.iter().map(|d| format!("%@{d}")));
+        Ok(db
+            .prepare(&format!(
+                "SELECT 1 FROM koppen WHERE aan IS NOT NULL AND instr(',' || aan || ',', ',' || ? || ',') > 0
+                 AND ({voorwaarden}) LIMIT 1"
+            ))?
+            .exists(rusqlite::params_from_iter(waarden))?)
+    }
+
+    /// Staat dit adres (of, als `domein` gegeven is, iemand van dat domein) in de spammap met
+    /// reden "handmatig", dus door iemand met de Spam-knop gemarkeerd?
+    pub fn handmatig_spam(&self, spammap: &str, adres: &str, domein: Option<&str>) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        let patroon = domein.map(|d| format!("%@{d}")).unwrap_or_else(|| adres.to_string());
+        Ok(db
+            .prepare(
+                "SELECT 1 FROM koppen WHERE map = ?1 AND spamreden = 'handmatig'
+                 AND (lower(van_adres) = ?2 OR lower(van_adres) LIKE ?3) LIMIT 1",
+            )?
+            .exists(params![spammap, adres, patroon])?)
+    }
+
     /// Verwerkt in één transactie: verwijderde berichten weg, gewijzigde vlaggen bij.
     pub fn werk_bij(&self, pad: &str, weg: &[u32], vlaggen: &[(u32, Vlaggen)]) -> Result<()> {
         let mut db = self.db.lock().unwrap();
@@ -155,16 +225,23 @@ impl Cache {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
         {
+            // Opnieuw ophalen (bv. om Aan/Cc aan te vullen) laat `binnen` staan: daar rekent het
+            // legen van de prullenbak mee.
             let mut ins = tx.prepare(
-                "INSERT OR REPLACE INTO koppen
-                 (map, uid, van_naam, van_adres, onderwerp, datum, gelezen, beantwoord, grootte, bijlage, zoek, gemarkeerd, binnen)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, CAST(strftime('%s', 'now') AS INTEGER))",
+                "INSERT INTO koppen
+                 (map, uid, van_naam, van_adres, onderwerp, datum, gelezen, beantwoord, grootte, bijlage, zoek, gemarkeerd,
+                  aan, niet_spam, spamreden, binnen)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, CAST(strftime('%s', 'now') AS INTEGER))
+                 ON CONFLICT (map, uid) DO UPDATE SET
+                   van_naam = ?3, van_adres = ?4, onderwerp = ?5, datum = ?6, gelezen = ?7, beantwoord = ?8, grootte = ?9,
+                   bijlage = ?10, zoek = ?11, gemarkeerd = ?12, aan = ?13, niet_spam = ?14, spamreden = ?15",
             )?;
             for k in koppen {
                 let zoek = format!("{} {} {}", k.van_naam, k.van_adres, k.onderwerp).to_lowercase();
+                let aan = k.aan.as_ref().map(|a| a.join(","));
                 ins.execute(params![
                     pad, k.uid, k.van_naam, k.van_adres, k.onderwerp, k.datum, k.gelezen, k.beantwoord, k.grootte, k.bijlage, zoek,
-                    k.gemarkeerd
+                    k.gemarkeerd, aan, k.niet_spam, k.spamreden
                 ])?;
             }
         }
@@ -185,10 +262,14 @@ impl Cache {
             grootte: r.get(8)?,
             bijlage: r.get(9)?,
             gemarkeerd: r.get(10)?,
+            spamreden: r.get(11)?,
+            aan: None,
+            ontvangen: 0,
+            niet_spam: false,
         })
     }
 
-    const VELDEN: &str = "map, uid, van_naam, van_adres, onderwerp, datum, gelezen, beantwoord, grootte, bijlage, gemarkeerd";
+    const VELDEN: &str = "map, uid, van_naam, van_adres, onderwerp, datum, gelezen, beantwoord, grootte, bijlage, gemarkeerd, spamreden";
 
     /// Een stuk van de lijst, nieuwste eerst.
     pub fn koppen(&self, pad: &str, vanaf: u32, aantal: u32) -> Result<(u32, Vec<Kop>)> {

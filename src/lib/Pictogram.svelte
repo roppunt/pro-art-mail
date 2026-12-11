@@ -5,7 +5,7 @@
     maat = 16,
     gevuld = false,
   }: {
-    naam: "zoek" | "plus" | "bijlage" | "beantwoord" | "instellingen" | "prullenbak" | "archief" | "sluiten" | "omlaag" | "ster" | "printer" | "terug";
+    naam: "zoek" | "plus" | "bijlage" | "beantwoord" | "instellingen" | "prullenbak" | "archief" | "sluiten" | "omlaag" | "ster" | "printer" | "terug" | "lamp";
     maat?: number;
     gevuld?: boolean;
   } = $props();
@@ -34,6 +34,8 @@
     <path d="M7 9V3h10v6"></path><rect x="3" y="9" width="18" height="8" rx="2"></rect><path d="M7 14h10v7H7z"></path>
   {:else if naam === "terug"}
     <path d="M9 10 4 15l5 5"></path><path d="M4 15h11a5 5 0 0 0 0-10h-3"></path>
+  {:else if naam === "lamp"}
+    <path d="M9 18h6M10 21h4"></path><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"></path>
   {:else if naam === "omlaag"}
     <path d="m6 9 6 6 6-6"></path>
   {/if}

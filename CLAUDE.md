@@ -155,9 +155,28 @@ Een eigen email programma/app in eigen styl
   na bevestiging). Niet getest tegen een echte volle mailbox of met echte mail (alleen gebouwd + `npm run check`).
   Nog open: bij een volle mailbox mislukt ook het bewaren van verzonden mail en concepten (APPEND).
 
-- **0.2.7** (2026-12-11, akkoord Robert): **"Terug naar Postvak IN"** (vraag Robert: per ongeluk weggegooide mail terugzetten). Knop in het leesvenster
+- **0.2.7** (2026-12-11, akkoord Robert; selectie en Idee getest door Robert): **"Terug naar Postvak IN"** (vraag Robert: per ongeluk weggegooide mail terugzetten). Knop in het leesvenster
   in de prullenbak én de spammap (voor mail die ten onrechte als spam is gemarkeerd); gebruikt de bestaande `verplaats` naar de vaste inbox. Strook in de prullenbak
-  wijst erop. Alleen interface (`Hoofd.svelte`, pictogram `terug`). Getest door Robert op ai-ubuntu (2026-12-11).
+  wijst erop. Getest door Robert op ai-ubuntu (2026-12-11). Zet sinds de spamfilter-uitbreiding ook trefwoord `$NotJunk` (opdracht `naar_inbox`).
+  **Spamfilter** (klacht Pro-Art over veel spam, akkoord Robert 2026-12-11; `spamfilter.rs`): nieuwe mail in INBOX van een **onbekende afzender**
+  (nooit beantwoord/ster/teruggezet/in een andere map dan INBOX-spam-prullenbak, en nooit zelf naartoe gemaild) gaat naar Spam als
+  (1) adres of domein eerder met de knop **Spam** gemarkeerd is (gratis maildiensten zoals gmail.com/ziggo.nl alleen per adres),
+  (2) de domeinextensie niet in `GEWONE_EXTENSIES` staat (.homes, .shop, .lol…), of (3) geen eigen adres (pro-art.nl, lijstenmakerij-nijmegen.nl,
+  domein van het account) in Aan/Cc staat. Handmatig gemarkeerd adres gaat altijd, ook als het bekend was. Vangnetten: alleen verplaatsen, alleen mail
+  < 2 dagen oud (INTERNALDATE), alleen als de kopie van INBOX al compleet was, nooit `$NotJunk`. Reden als trefwoord op de server
+  (`$Junk` + `ProArtSpam-<reden>`), zodat elke pc de uitleg in het leesvenster toont. Kopie kreeg kolommen `aan`, `niet_spam`, `spamreden`;
+  eigen verzonden mail wordt eenmalig opnieuw opgehaald voor Aan/Cc (`binnen` blijft staan). Draait op elke pc met de app (meerdere pc's tegelijk = geen probleem).
+  Nasimulatie regel 2 op 30 dagen (11-12): 0 van 238 in INBOX, 206 van 719 in de prullenbak, 68 van 121 in Junk. Regel 3 niet na te rekenen (Aan/Cc stond nog niet in de kopie).
+  **Meerdere berichten selecteren** (wens Robert 2026-12-11): vinkje per regel, Ctrl-klik, Shift-klik (reeks). Balk boven de lijst met
+  Gelezen/Ongelezen/Ster/Archiveren/Spam/Terug naar Postvak IN/Naar prullenbak of Definitief verwijderen (alleen wat bij de gekozen mappen past);
+  per map één opdracht (bestaande Rust-opdrachten met UID-lijsten). Selectie verdwijnt bij een andere map of zoekopdracht. Alleen in `Hoofd.svelte`.
+  **Knop "Idee"** (lamp, wens Robert 2026-12-11; `Suggestie.svelte`, opdracht `stuur_suggestie`, `idee.rs`): medewerker schrijft een idee (+ naam, per pc onthouden).
+  De app doet één HTTPS-POST (eigen TLS via tokio-rustls, geen extra bibliotheek) naar `https://nieuwsbrief.rnlab.nl/pro-art-mail-idee`. Caddy laat alleen het
+  **winkel-IP** door (anders 404), de dienst `pro-art-mail-idee` (rnlab, `127.0.0.1:3660`, code in `server/`, `server/deploy.sh`) eist de sleutel
+  (`Authorization: Bearer`), max. 20 kB / 5.000 tekens / 30 per dag, en zet elk idee als JSON in `rnlab:/opt/pro-art-mail-idee/inbox/` (700).
+  **Geen mailadres in de app** (besluit Robert: niet mailen, alleen de rondgang). Sleutel niet in de code: `option_env!("PRO_ART_MAIL_IDEE_SLEUTEL")` bij het bouwen
+  (lokaal uit `~/.config/pro-art-mail/idee-sleutel`, 600; op GitHub als geheim); zonder sleutel geen knop. De rondgang (`~/rondgang/winkel/suggesties.py`, elk uur)
+  haalt ze via `ssh rnlab` op → voorstel profiel winkel → bestand naar `verwerkt/`. In `db-backup.sh` (vps-data). Caddy-reservekopie `Caddyfile.bak.2026-12-11-idee`.
 
 ## Volgende stappen (stand 2026-10-22)
 - ✅ **Automatische updates werken** op Windows én Zorin (bevestigd door Robert 2026-10-23).

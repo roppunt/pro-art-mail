@@ -1,9 +1,11 @@
 mod account;
 mod cache;
+mod idee;
 mod imap;
 mod mail;
 #[cfg(target_os = "linux")]
 mod snelkoppeling;
+mod spamfilter;
 mod sync;
 mod versturen;
 
@@ -273,6 +275,60 @@ async fn verwijder(app: AppHandle, t: State<'_, Toestand>, account: String, map:
     })
 }
 
+/// Spam-knop: trefwoord `ProArtSpam-handmatig` en naar de spammap. Het spamfilter zet daarna nieuwe
+/// mail van dit adres (en, behalve bij gratis maildiensten, van dit domein) vanzelf in Spam.
+#[tauri::command]
+async fn als_spam(app: AppHandle, t: State<'_, Toestand>, account: String, map: String, uids: Vec<u32>) -> Uitkomst<()> {
+    let at = haal(&app, &t, &account)?;
+    let spammap = met_verbinding!(app, at, account, |v| v.vaste_map("spam").await)?.ok_or("Deze mailbox heeft geen spammap")?.0;
+    if spammap == map {
+        return Err("Dit bericht staat al in Spam".into());
+    }
+    let reden = format!("{}handmatig", imap::SPAM_VOORVOEGSEL);
+    met_verbinding!(app, at, account, |v| v.trefwoorden(&map, &uids, &[imap::SPAM, &reden], &[imap::NIET_SPAM]).await)?;
+    verplaats_naar(&app, &at, &account, &map, &uids, &spammap).await
+}
+
+/// Terug naar het postvak IN (uit Spam of de prullenbak), met trefwoord `$NotJunk`: het spamfilter
+/// laat dit bericht daarna met rust en de afzender telt als bekend.
+#[tauri::command]
+async fn naar_inbox(app: AppHandle, t: State<'_, Toestand>, account: String, map: String, uids: Vec<u32>) -> Uitkomst<()> {
+    let at = haal(&app, &t, &account)?;
+    let redenen: Vec<String> =
+        ["handmatig", "domein", "extensie", "nietaanons"].iter().map(|r| format!("{}{r}", imap::SPAM_VOORVOEGSEL)).collect();
+    let mut eraf: Vec<&str> = redenen.iter().map(String::as_str).collect();
+    eraf.push(imap::SPAM);
+    met_verbinding!(app, at, account, |v| v.trefwoorden(&map, &uids, &[imap::NIET_SPAM], &eraf).await)?;
+    verplaats_naar(&app, &at, &account, &map, &uids, "INBOX").await
+}
+
+#[tauri::command]
+fn suggesties_aan() -> bool {
+    idee::kan()
+}
+
+/// Stuurt een idee voor de app naar de VPS (alleen vanaf het winkel-IP); de rondgang haalt het daar op.
+#[tauri::command]
+async fn stuur_suggestie(app: AppHandle, account: String, naam: String, suggestie: String) -> Uitkomst<()> {
+    let suggestie = suggestie.trim();
+    if suggestie.is_empty() {
+        return Err("Schrijf eerst je idee op".into());
+    }
+    let pc = std::env::var("COMPUTERNAME")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    let gegevens = serde_json::json!({
+        "tekst": suggestie,
+        "naam": naam.trim(),
+        "account": account,
+        "pc": pc,
+        "versie": app.package_info().version.to_string(),
+    });
+    idee::stuur(&gegevens).await.map_err(tekst)
+}
+
 /// Afgesproken foutcode voor de interface: de mailbox is vol (server-limiet bereikt).
 const MAILBOX_VOL: &str = "MAILBOX_VOL";
 
@@ -491,6 +547,10 @@ pub fn run() {
             verplaats,
             verwijder,
             verwijder_definitief,
+            als_spam,
+            naar_inbox,
+            suggesties_aan,
+            stuur_suggestie,
             leeg_prullenbak,
             archiveer,
             bijlage_openen,

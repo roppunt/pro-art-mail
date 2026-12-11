@@ -1,0 +1,15 @@
+[Unit]
+Description=Pro-Art Mail: ontvangt ideeën uit de app (127.0.0.1:3660, via Caddy /pro-art-mail-idee)
+After=network-online.target
+
+[Service]
+User=robert
+ExecStart=/usr/bin/python3 -B /opt/pro-art-mail-idee/idee-ontvang.py
+Restart=on-failure
+RestartSec=10
+ProtectHome=read-only
+PrivateTmp=true
+ReadWritePaths=/opt/pro-art-mail-idee
+
+[Install]
+WantedBy=multi-user.target

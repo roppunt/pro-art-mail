@@ -32,6 +32,8 @@ export type Kop = {
   grootte: number;
   bijlage: boolean;
   gemarkeerd: boolean;
+  /** Waarom het spamfilter dit in Spam zette: handmatig | domein | extensie | nietaanons, of leeg. */
+  spamreden: string;
 };
 
 export type Pagina = { totaal: number; klaar: boolean; berichten: Kop[] };
@@ -96,6 +98,10 @@ export const markeer = (account: string, map: string, uids: number[], gelezen: b
 export const ster = (account: string, map: string, uids: number[], aan: boolean) => invoke<void>("ster", { account, map, uids, aan });
 export const metSter = (account: string) => invoke<Kop[]>("met_ster", { account });
 export const verwijder = (account: string, map: string, uids: number[]) => invoke<void>("verwijder", { account, map, uids });
+export const alsSpam = (account: string, map: string, uids: number[]) => invoke<void>("als_spam", { account, map, uids });
+export const naarInbox = (account: string, map: string, uids: number[]) => invoke<void>("naar_inbox", { account, map, uids });
+export const suggestiesAan = () => invoke<boolean>("suggesties_aan");
+export const stuurSuggestie = (account: string, naam: string, suggestie: string) => invoke<void>("stuur_suggestie", { account, naam, suggestie });
 export const verwijderDefinitief = (account: string, map: string, uids: number[]) =>
   invoke<void>("verwijder_definitief", { account, map, uids });
 export const leegPrullenbak = (account: string) => invoke<number>("leeg_prullenbak", { account });

@@ -21,6 +21,17 @@ pub struct Kop {
     pub bijlage: bool,
     /// Ster (IMAP \Flagged): in de winkel gebruikt als "moet nog gebeuren".
     pub gemarkeerd: bool,
+    /// Waarom het spamfilter dit bericht in Spam zette (trefwoord op de server), anders leeg.
+    pub spamreden: String,
+    /// Adressen uit Aan en Cc, kleine letters; `None` = (nog) niet opgehaald.
+    #[serde(skip)]
+    pub aan: Option<Vec<String>>,
+    /// Ontvangstdatum volgens de server (INTERNALDATE); 0 = onbekend.
+    #[serde(skip)]
+    pub ontvangen: i64,
+    /// Trefwoord `$NotJunk`: iemand heeft dit bericht uit Spam of de prullenbak teruggezet.
+    #[serde(skip)]
+    pub niet_spam: bool,
 }
 
 #[derive(Serialize)]
@@ -69,6 +80,9 @@ fn personen(a: Option<&Address<'_>>) -> Vec<Persoon> {
 
 pub fn kop(map: &str, uid: u32, gelezen: bool, beantwoord: bool, grootte: u32, header: &[u8]) -> Kop {
     let m = MessageParser::default().parse_headers(header);
+    let aan = m.as_ref().map(|m| {
+        personen(m.to()).into_iter().chain(personen(m.cc())).map(|p| p.adres.to_lowercase()).filter(|a| !a.is_empty()).collect()
+    });
     let (van_naam, van_adres, onderwerp, datum, bijlage) = match &m {
         Some(m) => {
             let van = personen(m.from()).into_iter().next();
@@ -85,7 +99,23 @@ pub fn kop(map: &str, uid: u32, gelezen: bool, beantwoord: bool, grootte: u32, h
         }
         None => Default::default(),
     };
-    Kop { map: map.to_string(), uid, van_naam, van_adres, onderwerp, datum, gelezen, beantwoord, grootte, bijlage, gemarkeerd: false }
+    Kop {
+        map: map.to_string(),
+        uid,
+        van_naam,
+        van_adres,
+        onderwerp,
+        datum,
+        gelezen,
+        beantwoord,
+        grootte,
+        bijlage,
+        gemarkeerd: false,
+        spamreden: String::new(),
+        aan,
+        ontvangen: 0,
+        niet_spam: false,
+    }
 }
 
 pub fn bericht(uid: u32, ruw: &[u8]) -> Result<Bericht> {

@@ -22,6 +22,12 @@ use crate::{cache, mail};
 
 pub type ImapSessie = Session<TlsStream<TcpStream>>;
 
+/// Trefwoord (IMAP keyword) voor "dit is geen spam", zoals Thunderbird en Apple Mail het ook gebruiken.
+pub const NIET_SPAM: &str = "$NotJunk";
+/// Trefwoord voor spam, met daarnaast `ProArtSpam-<reden>` zodat elke pc ziet waarom.
+pub const SPAM: &str = "$Junk";
+pub const SPAM_VOORVOEGSEL: &str = "ProArtSpam-";
+
 pub struct Verbinding {
     sessie: ImapSessie,
     /// Welke map nu open staat, om niet bij elke opdracht opnieuw te openen.
@@ -195,7 +201,7 @@ impl Verbinding {
             .sessie
             .uid_fetch(
                 uid_reeks(uids),
-                "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE CONTENT-TYPE)])",
+                "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE CONTENT-TYPE)])",
             )
             .await?
             .try_collect()
@@ -207,6 +213,16 @@ impl Verbinding {
                 let beantwoord = f.flags().any(|v| matches!(v, Flag::Answered));
                 let mut k = mail::kop(map, f.uid?, gelezen, beantwoord, f.size.unwrap_or(0), f.header()?);
                 k.gemarkeerd = f.flags().any(|v| matches!(v, Flag::Flagged));
+                for vlag in f.flags() {
+                    if let Flag::Custom(t) = vlag {
+                        if t.eq_ignore_ascii_case(NIET_SPAM) {
+                            k.niet_spam = true;
+                        } else if let Some(r) = t.strip_prefix(SPAM_VOORVOEGSEL) {
+                            k.spamreden = r.to_lowercase();
+                        }
+                    }
+                }
+                k.ontvangen = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
                 if k.datum <= 0 {
                     // Geen (geldige) Date-kopregel: dan de ontvangstdatum van de server.
                     k.datum = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
@@ -303,6 +319,53 @@ impl Verbinding {
             let _: Vec<_> = self.sessie.uid_expunge(&reeks).await?.try_collect().await?;
         }
         Ok(())
+    }
+
+    /// Zet of haalt trefwoorden (bv. `$NotJunk`). Mislukt dat (server zonder trefwoorden),
+    /// dan gaat het gewoon door: trefwoorden zijn alleen een hulpmiddel voor het spamfilter.
+    pub async fn trefwoorden(&mut self, map: &str, uids: &[u32], erbij: &[&str], eraf: &[&str]) -> Result<()> {
+        self.zorg_open(map).await?;
+        let reeks = uid_reeks(uids);
+        for (teken, lijst) in [("-", eraf), ("+", erbij)] {
+            if lijst.is_empty() {
+                continue;
+            }
+            let opdracht = format!("{teken}FLAGS.SILENT ({})", lijst.join(" "));
+            match self.sessie.uid_store(&reeks, opdracht).await {
+                Ok(s) => {
+                    if let Err(e) = s.try_collect::<Vec<_>>().await {
+                        eprintln!("trefwoorden {lijst:?} in {map}: {e}");
+                    }
+                }
+                Err(e) => eprintln!("trefwoorden {lijst:?} in {map}: {e}"),
+            }
+        }
+        Ok(())
+    }
+
+    /// Spamfilter op de achtergrondverbinding: zet `$Junk` + `ProArtSpam-<reden>` en verplaatst
+    /// naar de spammap (opent de map daarvoor even met SELECT). Doet niets als de map intussen een
+    /// andere UIDVALIDITY heeft. Een UID die er niet meer is (een andere pc was eerder) is geen fout.
+    pub async fn naar_spam(&mut self, map: &str, uidvalidity: u32, uids: &[u32], reden: &str, spammap: &str) -> Result<bool> {
+        if uids.is_empty() {
+            return Ok(false);
+        }
+        let mb = self.sessie.select(map).await.with_context(|| format!("Kan map {map} niet openen"))?;
+        // Staat nu met SELECT open, dus `trefwoorden` en `verplaats` openen hem niet opnieuw.
+        self.open_map = Some(map.to_string());
+        let uitkomst = async {
+            if mb.uid_validity != Some(uidvalidity) {
+                return Ok(false);
+            }
+            let reden_tw = format!("{SPAM_VOORVOEGSEL}{reden}");
+            self.trefwoorden(map, uids, &[SPAM, &reden_tw], &[NIET_SPAM]).await?;
+            self.verplaats(map, uids, spammap).await?;
+            Ok(true)
+        }
+        .await;
+        // Volgende `open` opent de map weer zoals deze verbinding hoort (EXAMINE of SELECT).
+        self.open_map = None;
+        uitkomst
     }
 
     /// Maakt een map aan als hij nog niet bestaat (bv. `Archives.2026`).

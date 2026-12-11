@@ -178,7 +178,17 @@ Een eigen email programma/app in eigen styl
   (lokaal uit `~/.config/pro-art-mail/idee-sleutel`, 600; op GitHub als geheim); zonder sleutel geen knop. De rondgang (`~/rondgang/winkel/suggesties.py`, elk uur)
   haalt ze via `ssh rnlab` op → voorstel profiel winkel → bestand naar `verwerkt/`. In `db-backup.sh` (vps-data). Caddy-reservekopie `Caddyfile.bak.2026-12-11-idee`.
 
+## Geschiedenis herschreven (2026-12-11, wens Robert)
+Pro-Art kreeg meer spam en dacht dat het door de app kwam. Uit de tellingen bleek dat niet zo: de spamgolf begon al rond 1 oktober, weken vóór de app.
+Toch stonden er sinds 22 oktober volledige winkeladressen in de openbare repo (34×, 3 adressen). Die zijn met `git filter-repo --replace-text`
+uit de hele geschiedenis gehaald, en main plus alle tags zijn geforceerd gepusht. De bouwstraat stond daarbij tijdelijk uit, zodat er niets opnieuw gebouwd werd.
+Releases, assets en `latest.json` zijn ongewijzigd gecontroleerd. Alle commit-hashes zijn veranderd.
+Reservekopie van de oude geschiedenis: `~/backup/pro-art-mail-voor-herschrijven-20261211.git` (bevat de adressen, buiten Syncthing; mag weg zodra GitHub Support klaar is).
+Een oude commit is op GitHub nog te openen via zijn hash. Verzoek aan GitHub Support: `lokaal/github-support-verzoek.txt` (door Robert in te dienen).
+Andere clones (laptop via Syncthing gaat vanzelf) niet meer pushen zonder eerst `git fetch && git reset --hard origin/main`.
+
 ## Open na 0.2.7 (2026-12-11)
+- GitHub Support-verzoek indienen (zie hierboven), daarna de reservekopie van de oude geschiedenis verwijderen.
 - In de winkel controleren of het lampje (knop "Idee") zichtbaar is na de update: bewijst dat de sleutel in de officiële GitHub-build zit.
 - De eerste dagen de spammap nalopen op valse positieven (spamfilter).
 - V158 in de rondgang is een testidee: Robert mag het afwijzen.

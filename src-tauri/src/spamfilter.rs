@@ -144,15 +144,25 @@ mod tests {
         }
     }
 
+    /// Eigen adres opgebouwd uit `EIGEN_DOMEINEN`, zodat er geen volledig winkeladres in de
+    /// (openbare) broncode staat: adresverzamelaars van spammers lezen GitHub uit.
+    fn eigen_adres(i: usize) -> String {
+        format!("info@{}", EIGEN_DOMEINEN[i])
+    }
+
     #[test]
     fn regels() {
-        let d = eigen_domeinen("info@WINKEL");
-        assert_eq!(verdacht(&kop("x@cukkar.homes", Some(&["info@WINKEL"])), &d), Some("extensie"));
+        let w_s = eigen_adres(0);
+        let w = w_s.as_str();
+        let l_s = eigen_adres(1);
+        let l = l_s.as_str();
+        let d = eigen_domeinen(w);
+        assert_eq!(verdacht(&kop("x@cukkar.homes", Some(&[w])), &d), Some("extensie"));
         assert_eq!(verdacht(&kop("x@bedrijf.nl", Some(&["iemand@voorbeeld.nl"])), &d), Some("nietaanons"));
         assert_eq!(verdacht(&kop("x@bedrijf.nl", Some(&[])), &d), Some("nietaanons"));
-        assert_eq!(verdacht(&kop("x@bedrijf.nl", Some(&["info@WINKEL"])), &d), None);
+        assert_eq!(verdacht(&kop("x@bedrijf.nl", Some(&[w])), &d), None);
         // Doorgestuurd van het andere eigen domein telt als "aan ons".
-        assert_eq!(verdacht(&kop("x@bedrijf.nl", Some(&["info@LIJSTENMAKERIJ"])), &d), None);
+        assert_eq!(verdacht(&kop("x@bedrijf.nl", Some(&[l])), &d), None);
         // Aan/Cc onbekend: regel 3 niet toepassen.
         assert_eq!(verdacht(&kop("x@bedrijf.nl", None), &d), None);
     }
@@ -165,6 +175,8 @@ mod tests {
 
     #[test]
     fn filter_met_kopie() {
+        let w_s = eigen_adres(0);
+        let w = w_s.as_str();
         let pad = std::env::temp_dir().join(format!("spamfilter-test-{}.sqlite", std::process::id()));
         let _ = std::fs::remove_file(&pad);
         let c = Cache::open(&pad).unwrap();
@@ -175,35 +187,35 @@ mod tests {
         klant.uid = 10;
         c.voeg_toe("INBOX", &[klant]).unwrap();
         // Iemand naar wie de winkel zelf mailde: bekend.
-        let mut verstuurd = kop("info@WINKEL", Some(&["leverancier@fabriek.xyz"]));
+        let mut verstuurd = kop(w, Some(&["leverancier@fabriek.xyz"]));
         verstuurd.uid = 11;
         c.voeg_toe("Sent Messages", &[verstuurd]).unwrap();
         // Handmatig als spam gemarkeerd domein.
-        let mut spam = kop("a@reclame.nl", Some(&["info@WINKEL"]));
+        let mut spam = kop("a@reclame.nl", Some(&[w]));
         spam.spamreden = "handmatig".into();
         spam.uid = 12;
-        let mut gmail = kop("spammer@gmail.com", Some(&["info@WINKEL"]));
+        let mut gmail = kop("spammer@gmail.com", Some(&[w]));
         gmail.spamreden = "handmatig".into();
         gmail.uid = 13;
         c.voeg_toe("Junk", &[spam, gmail]).unwrap();
 
         let mut nieuw = vec![
             kop("klant@winkel.shop", Some(&["ander@voorbeeld.nl"])),
-            kop("leverancier@fabriek.xyz", Some(&["info@WINKEL"])),
-            kop("b@reclame.nl", Some(&["info@WINKEL"])),
-            kop("andere.klant@gmail.com", Some(&["info@WINKEL"])),
-            kop("spammer@gmail.com", Some(&["info@WINKEL"])),
-            kop("x@cukkar.homes", Some(&["info@WINKEL"])),
+            kop("leverancier@fabriek.xyz", Some(&[w])),
+            kop("b@reclame.nl", Some(&[w])),
+            kop("andere.klant@gmail.com", Some(&[w])),
+            kop("spammer@gmail.com", Some(&[w])),
+            kop("x@cukkar.homes", Some(&[w])),
             kop("y@onbekend.nl", Some(&["iemand@voorbeeld.nl"])),
             kop("z@onbekend.nl", Some(&["iemand@voorbeeld.nl"])),
-            kop("oud@cukkar.homes", Some(&["info@WINKEL"])),
+            kop("oud@cukkar.homes", Some(&[w])),
         ];
         for (i, k) in nieuw.iter_mut().enumerate() {
             k.uid = 100 + i as u32;
         }
         nieuw[7].niet_spam = true;
         nieuw[8].ontvangen -= 3 * 86400;
-        let uit = beoordeel(&c, "info@WINKEL", &nieuw, "Junk", &uitz).unwrap();
+        let uit = beoordeel(&c, w, &nieuw, "Junk", &uitz).unwrap();
         assert_eq!(uit, vec![(102, "domein"), (104, "handmatig"), (105, "extensie"), (106, "nietaanons")]);
         let _ = std::fs::remove_file(&pad);
     }

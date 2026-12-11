@@ -7,7 +7,7 @@ Een eigen email programma/app in eigen styl
   de catalogus; de archivaris vult de beschrijving, diensten en links later aan op basis van wat hier staat.
 - Houd deze CLAUDE.md bij: wat het project doet, hoe het draait, waar het staat en wat er nog open is.
 - Staat onder Syncthing (PC ↔ NAS ↔ laptop); virtualenvs en `node_modules` worden genegeerd.
-- **Openbare repository** https://github.com/roppunt/pro-art-mail. Geen wachtwoorden, IP-adressen of winkelgegevens in git:
+- **Openbare repository** https://github.com/roppunt/pro-art-mail. Geen wachtwoorden, IP-adressen, **volledige mailadressen van de winkel** (spammers lezen GitHub uit; in tests opbouwen uit `EIGEN_DOMEINEN`) of winkelgegevens in git:
   die horen in `lokaal/` (gitignored). De Stop-hook `~/.claude/auto-sync.sh` commit automatisch na elke beurt (pusht niet). Per afgeronde stap: auto-sync-commits
   samenvoegen (`git reset --soft origin/main` + nette commit), scannen op IP-adressen/sleutels, dan `git push` (gh is gekoppeld via `gh auth setup-git`).
 
@@ -190,7 +190,7 @@ Een eigen email programma/app in eigen styl
 - ✅ **Uitgerold op alle vijf de winkel-pc's** (bevestigd door Robert 2026-10-23): kantoor-pc, 2 kassa's en laptop lijstenmakerij (.exe), Zorin-pc (AppImage 0.2.1).
 - Vóór eM Client weg kan: nagaan of eM Client **lokale mappen of contacten** heeft die niet op de server staan.
 - Ondertekeningen: Robert overlegt nog in de winkel.
-- Adres **lijstenmakerij@WINKEL** bestaat ook (gezien op telefoon): in de app toevoegen waar nodig.
+- Adres **lijstenmakerij@** (pro-art.nl) bestaat ook (gezien op telefoon): in de app toevoegen waar nodig.
 
 ## Ideeën voor later
 - "Verzonden" als samengevoegde weergave van `Sent` + `Sent Messages` (zolang webmail en eM Client naast de app gebruikt worden).

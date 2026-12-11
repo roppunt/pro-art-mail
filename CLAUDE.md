@@ -184,11 +184,11 @@ Toch stonden er sinds 22 oktober volledige winkeladressen in de openbare repo (3
 uit de hele geschiedenis gehaald, en main plus alle tags zijn geforceerd gepusht. De bouwstraat stond daarbij tijdelijk uit, zodat er niets opnieuw gebouwd werd.
 Releases, assets en `latest.json` zijn ongewijzigd gecontroleerd. Alle commit-hashes zijn veranderd.
 Reservekopie van de oude geschiedenis: `~/backup/pro-art-mail-voor-herschrijven-20261211.git` (bevat de adressen, buiten Syncthing; mag weg zodra GitHub Support klaar is).
-Een oude commit is op GitHub nog te openen via zijn hash. Verzoek aan GitHub Support: `lokaal/github-support-verzoek.txt` (door Robert in te dienen).
+Een oude commit is op GitHub nog te openen via zijn hash. **Verzoek aan GitHub Support ingediend door Robert op 2026-12-11 13:29** (tekst: `lokaal/github-support-verzoek.txt`; antwoord komt naar zijn Gmail). Controle: `https://github.com/roppunt/pro-art-mail/commit/bc1fc65e37d794eee62c7c54c2a1d448ad1efd07` moet 404 geven.
 Andere clones (laptop via Syncthing gaat vanzelf) niet meer pushen zonder eerst `git fetch && git reset --hard origin/main`.
 
 ## Open na 0.2.7 (2026-12-11)
-- GitHub Support-verzoek indienen (zie hierboven), daarna de reservekopie van de oude geschiedenis verwijderen.
+- Wachten op GitHub Support (ingediend 2026-12-11); als de oude commit 404 geeft: reservekopie oude geschiedenis verwijderen (opruimlijst O024).
 - In de winkel controleren of het lampje (knop "Idee") zichtbaar is na de update: bewijst dat de sleutel in de officiële GitHub-build zit.
 - De eerste dagen de spammap nalopen op valse positieven (spamfilter).
 - V158 in de rondgang is een testidee: Robert mag het afwijzen.
